@@ -520,6 +520,74 @@ Describe 'Statusline modes' {
     }
 }
 
+Describe 'Pane mode' {
+
+    BeforeAll {
+        $script:SavedPrompt = $function:global:prompt
+        $script:SavedForceVt = $env:PACLIFE_FORCE_VT
+        $script:SavedWtSession = $env:WT_SESSION
+        $script:SavedTermProgram = $env:TERM_PROGRAM
+        $script:PaneConfig = Join-Path $TestDrive 'mode-pane.json'
+        '{ "mode": "pane" }' | Set-Content $script:PaneConfig
+    }
+
+    BeforeEach {
+        $env:PACLIFE_STORE = New-StoreDir -Fixture 'connected.json'
+        $env:PACLIFE_CONFIG = $script:PaneConfig
+        $env:PACLIFE_FORCE_VT = '1'
+        $env:WT_SESSION = 'test-session'
+        $env:TERM_PROGRAM = $null
+        $function:global:prompt = { 'ORIG> ' }
+        # never open a real pane from the test run
+        Mock -ModuleName PacLife Start-PacLifePane { $false }
+    }
+
+    AfterEach {
+        Disable-PacLife -Session
+        $function:global:prompt = $script:SavedPrompt
+        $env:PACLIFE_FORCE_VT = $script:SavedForceVt
+        $env:WT_SESSION = $script:SavedWtSession
+        $env:TERM_PROGRAM = $script:SavedTermProgram
+        $env:PACLIFE_CONFIG = $script:NoConfigPath
+    }
+
+    It 'is pane inside Windows Terminal' {
+        InModuleScope PacLife { Get-PacLifeMode | Should -Be 'pane' }
+    }
+
+    It 'falls back to inline outside Windows Terminal' {
+        $env:WT_SESSION = $null
+        InModuleScope PacLife { Get-PacLifeMode | Should -Be 'inline' }
+    }
+
+    It 'falls back to inline in the VS Code terminal, which inherits WT_SESSION' {
+        $env:TERM_PROGRAM = 'vscode'
+        InModuleScope PacLife { Get-PacLifeMode | Should -Be 'inline' }
+    }
+
+    It 'tries the smallest pane first, and the remembered height before anything larger' {
+        InModuleScope PacLife {
+            $fresh = @(Get-PacLifePaneRowCandidates)
+            $fresh[0] | Should -Be 1.5
+            ($fresh | Sort-Object) | Should -Be $fresh
+
+            $again = @(Get-PacLifePaneRowCandidates -Remembered 3)
+            $again[0] | Should -Be 3
+            $again | Should -Not -Contain 2.5
+            $again | Should -Contain 3.5
+        }
+    }
+
+    It 'shows the inline line when Windows Terminal refuses the pane, and asks only once' {
+        Enable-PacLife -Session
+        $lines = (prompt) -split "`n"
+        $null = prompt
+        $lines.Count | Should -Be 2
+        $lines[0] | Should -Match 'Contoso Prod'
+        Should -Invoke -ModuleName PacLife Start-PacLifePane -Times 1 -Exactly
+    }
+}
+
 Describe 'Profile block' {
 
     It 'is idempotent: enabling twice leaves a single block' {

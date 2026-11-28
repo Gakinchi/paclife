@@ -3,7 +3,7 @@
     .SYNOPSIS
         Called by the prompt wrapper on every prompt with the wrapped prompt's
         output; returns the prompt string the host should show. This is the one
-        place that chooses between the two statusline modes.
+        place that chooses between the statusline modes (inline, pinned, pane).
     .NOTES
         Budget < 10 ms — all context reads are mtime-cached, no network ever.
         Disable-PacLife recognises the prompt wrapper by this function's name.
@@ -19,8 +19,17 @@
     try {
         $context = Get-PacContext
         Set-PacLifeWindowTitle -Context $context
-        if ((Get-PacLifeMode -Config $context.Config) -eq 'pinned') {
+        $mode = Get-PacLifeMode -Config $context.Config
+
+        # Give back what the other modes own (both are no-ops when nothing is held),
+        # so changing "mode" in the config takes effect on the next prompt.
+        if ($mode -ne 'pinned') { Reset-PacLifeScrollRegion }
+        if ($mode -ne 'pane') { Stop-PacLifePane }
+
+        if ($mode -eq 'pinned') {
             Update-PacLifePinnedRow -Context $context
+        } elseif ($mode -eq 'pane' -and (Update-PacLifePane)) {
+            # the pane draws the statusline; the prompt stays as it is
         } else {
             $text = Add-PacLifeInlineLine -Text $text -Context $context
         }
@@ -42,9 +51,6 @@ function Add-PacLifeInlineLine {
         [Parameter(Mandatory)] [AllowEmptyString()] [string]$Text,
         [Parameter(Mandatory)] $Context
     )
-
-    # inline never owns a scroll region; release one if we still hold it
-    Reset-PacLifeScrollRegion
 
     $line = Format-PacLifeSegments -Context $Context -Width (Get-PacLifeConsoleWidth)
     if (-not $env:NO_COLOR) { $line += "$([char]27)[0m" }

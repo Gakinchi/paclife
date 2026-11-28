@@ -61,9 +61,9 @@ function Initialize-PacLifeStatusLine {
         Get-PacLifePromptText -PromptOutput $paclifeWrapped
     }
 
-    # Pinned mode paints right away; inline mode shows up with the next prompt.
-    if ((Get-PacLifeMode) -eq 'pinned') {
-        try { Update-PacLifePinnedRow -Context (Get-PacContext) } catch { Write-Verbose "PacLife: initial draw failed: $_" }
-    }
+    # First draw now rather than at the first prompt: pinned paints its row and
+    # pane opens its pane while the screen is still empty. Inline has nothing to
+    # draw yet — its line arrives with the prompt.
+    $null = Get-PacLifePromptText -PromptOutput ''
     return $true
 }

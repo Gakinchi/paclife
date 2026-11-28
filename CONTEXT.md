@@ -21,9 +21,15 @@ PacLife is a persistent Power Platform CLI statusline for the terminal, named af
   `⚠ Production`, `⚠ Default Environment`, or `⚠ Protected` (URL rule) —
   never slogans or vocabulary the user has to learn first.
 - **Statusline** — the one-line context display the prompt hook draws on every prompt.
-  It has two **modes**:
+  It has three **modes**:
   - **Inline** (default) — the statusline is the first line of the prompt itself:
     ordinary output that scrolls into scrollback like everything else.
+  - **Pane** — the statusline lives in its own Windows Terminal pane above the shell.
+    Always in view *and* scrollback intact, because the shell's own surface is never
+    touched. Windows Terminal only; elsewhere it falls back to inline. The **shell**
+    is the PowerShell session the user types in; the **statusline pane** is the
+    separate process that draws. They share one small state file: the shell writes its
+    working directory there, and the pane lives as long as that file and the shell do.
   - **Pinned** — the statusline owns the top row of the terminal, held in place by a
     scroll region (rows 2..bottom). Always in view, but the terminal discards lines
     that scroll out of such a region, so **pinned mode has no scrollback**. Opt-in

@@ -24,6 +24,7 @@
         }
 
         Reset-PacLifeScrollRegion
+        Stop-PacLifePane
 
         if ($null -ne $script:OriginalExtraPromptLines) {
             Set-PacLifeExtraPromptLines -Count $script:OriginalExtraPromptLines

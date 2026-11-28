@@ -3,7 +3,7 @@
 > **All Eyez on your environment.**
 
 A persistent **Power Platform CLI (`pac`) statusline** above every prompt in your terminal
-(or [pinned to the top row](#inline-or-pinned), if you prefer).
+(or [fixed at the top](#inline-pane-or-pinned), if you prefer).
 Always know **who** you're logged in as, **which tenant**, **which environment**, and **which solution**
 you're working on — before you run that `pac solution import` against the wrong org.
 
@@ -80,25 +80,40 @@ In a legacy console without VT support, PacLife simply stays quiet.
 
 The terminal **tab title** is set to the environment name too, so you can tell your tabs apart.
 
-## Inline or pinned
+## Inline, pane or pinned
 
-PacLife can draw the statusline in two ways. Set `"mode"` in `~/.paclife.json`:
+PacLife can draw the statusline in three ways. Set `"mode"` in `~/.paclife.json`:
 
-| | `"inline"` (default) | `"pinned"` |
-|---|---|---|
-| Where | its own line above every prompt | the top row of the terminal, always in view |
-| Scrollback | **works as normal** | **lost**: output that scrolls off the screen is gone |
-| Full-screen apps (vim, less) | unaffected | top row is disturbed until the next prompt |
+| | `"inline"` (default) | `"pane"` | `"pinned"` |
+|---|---|---|---|
+| Where | its own line above every prompt | its own pane at the top of the tab, always in view | the top row of the terminal, always in view |
+| Scrollback | **works as normal** | **works as normal** | **lost**: output that scrolls off the screen is gone |
+| Works in | any VT terminal | Windows Terminal only | any VT terminal |
+| Screen cost | one line per prompt | about four rows, once | one row |
+| Full-screen apps (vim, less) | unaffected | unaffected | top row is disturbed until the next prompt |
+
+**Pane** is the mode for "always at the top, and I still want to scroll back". PacLife
+splits the tab and runs the statusline in a small pane above your shell, so the shell
+stays an ordinary terminal. Things to know:
+
+- Windows Terminal decides how small a pane may be (about three rows, depending on font
+  and display scaling) and silently refuses anything smaller. PacLife finds the smallest
+  height it accepts on the first start, which takes a few seconds once, and remembers it.
+- Outside Windows Terminal, and in the VS Code terminal, pane mode falls back to inline.
+- Every shell gets its own pane, so a tab you split yourself shows one statusline per shell.
+- If you close the pane yourself, run `lifegoeson -Session` and `keepyaheadup -Session`
+  to get it back.
 
 Why pinned costs scrollback: the only way to keep a row fixed is a terminal *scroll
 region* covering rows 2 to the bottom. Terminals (Windows Terminal, xterm, iTerm2, ...)
 only save lines to scrollback when they scroll off the top of the *screen*. Lines that
 scroll off the top of a region that starts on row 2 are discarded. So after an `ls` longer
 than the window there is nothing to scroll back to. That is how terminals work, not
-something PacLife can patch around, which is why inline is the default.
+something PacLife can patch around, which is why inline is the default and pane mode
+uses a separate pane instead of a scroll region.
 
-Pick pinned when you want the context in view at all times and can live without
-scrolling back, for example in a dedicated deployment tab.
+Pick pinned when you want the context in view at all times in a terminal without
+panes, and can live without scrolling back.
 
 A change of mode takes effect on the next prompt.
 
@@ -132,8 +147,8 @@ Set `"theme": "builtin"` to opt out.
 
 - `protectedUrls` — wildcard patterns that force the red treatment regardless of environment type
   (for that production org someone created as a *Sandbox*...). `safeUrls` mutes it.
-- `mode` — `"inline"` (a line above every prompt, scrollback intact) or `"pinned"` (top row,
-  no scrollback). See [Inline or pinned](#inline-or-pinned).
+- `mode` — `"inline"` (a line above every prompt), `"pane"` (its own Windows Terminal pane
+  on top) or `"pinned"` (top row, no scrollback). See [Inline, pane or pinned](#inline-pane-or-pinned).
 - `theme` — `"auto"` (match oh-my-posh when present), `"builtin"`, or a path to an `.omp.json` file.
 - `style` — `"auto"` (follow the theme), `"powerline"`, `"diamond"`, or `"plain"`.
 - `NO_COLOR` environment variable is honored.
@@ -238,8 +253,8 @@ Because it can't know without a network call, and a statusline that makes networ
 prompt is a statusline you'll uninstall by lunch. See *Honesty notes*.
 
 **I can't scroll back up after a long command.**
-You are in pinned mode. Remove `"mode": "pinned"` from `~/.paclife.json` (inline is the
-default) and scrollback returns on the next prompt. See [Inline or pinned](#inline-or-pinned).
+You are in pinned mode. Change `"mode"` in `~/.paclife.json` to `"pane"` or `"inline"`
+and scrollback returns on the next prompt. See [Inline, pane or pinned](#inline-pane-or-pinned).
 
 **The top row got messed up by a full-screen app (vim, less).**
 Pinned mode only. It heals on your next prompt — the scroll region and statusline are
