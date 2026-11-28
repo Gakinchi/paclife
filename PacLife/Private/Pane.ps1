@@ -178,4 +178,7 @@ function Watch-PacLifePane {
         }
         Start-Sleep -Milliseconds 500
     }
+
+    # The pane is the last one alive when the shell just exits, so it cleans up.
+    Remove-Item -LiteralPath $CwdFile -ErrorAction SilentlyContinue
 }
