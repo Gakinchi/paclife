@@ -9,7 +9,8 @@ BeforeAll {
     $script:SavedStore = $env:PACLIFE_STORE
     $script:SavedConfig = $env:PACLIFE_CONFIG
     $script:SavedPoshTheme = $env:POSH_THEME
-    $env:PACLIFE_CONFIG = Join-Path ([IO.Path]::GetTempPath()) 'paclife-test-config-does-not-exist.json'
+    $script:NoConfigPath = Join-Path ([IO.Path]::GetTempPath()) 'paclife-test-config-does-not-exist.json'
+    $env:PACLIFE_CONFIG = $script:NoConfigPath
     $env:POSH_THEME = $null
 
     function New-ThemeConfig {
@@ -66,7 +67,7 @@ Describe 'Get-PacContext' {
         try {
             (Get-PacContext).EnvironmentState | Should -Be 'Protected'
         } finally {
-            $env:PACLIFE_CONFIG = Join-Path ([IO.Path]::GetTempPath()) 'paclife-test-config-does-not-exist.json'
+            $env:PACLIFE_CONFIG = $script:NoConfigPath
         }
     }
 
@@ -78,7 +79,7 @@ Describe 'Get-PacContext' {
         try {
             (Get-PacContext).EnvironmentState | Should -Be 'Safe'
         } finally {
-            $env:PACLIFE_CONFIG = Join-Path ([IO.Path]::GetTempPath()) 'paclife-test-config-does-not-exist.json'
+            $env:PACLIFE_CONFIG = $script:NoConfigPath
         }
     }
 
@@ -271,7 +272,7 @@ Describe 'Format-PacLifeSegments' {
                 Format-PacLifeSegments -Context $Ctx -Width 200 | Should -Match '⚠ Protected'
             }
         } finally {
-            $env:PACLIFE_CONFIG = Join-Path ([IO.Path]::GetTempPath()) 'paclife-test-config-does-not-exist.json'
+            $env:PACLIFE_CONFIG = $script:NoConfigPath
         }
     }
 
@@ -365,7 +366,7 @@ Describe 'Theme matching (oh-my-posh)' {
     }
 
     AfterEach {
-        $env:PACLIFE_CONFIG = Join-Path ([IO.Path]::GetTempPath()) 'paclife-test-config-does-not-exist.json'
+        $env:PACLIFE_CONFIG = $script:NoConfigPath
         $env:POSH_THEME = $null
     }
 
@@ -427,6 +428,163 @@ Describe 'Theme matching (oh-my-posh)' {
         InModuleScope PacLife {
             (Get-PacLifeTheme).JoinStyle | Should -Be 'plain'
         }
+    }
+}
+
+Describe 'Statusline modes' {
+
+    BeforeAll {
+        # DECSTBM (ESC [ top ; bottom r): the scroll region that pins a row and,
+        # as its price, makes the terminal discard scrollback
+        $script:ScrollRegionPattern = "`e\[\d*;?\d*r"
+        $script:SavedPrompt = $function:global:prompt
+        $script:SavedForceVt = $env:PACLIFE_FORCE_VT
+    }
+
+    BeforeEach {
+        $env:PACLIFE_STORE = New-StoreDir -Fixture 'connected.json'
+        $env:PACLIFE_FORCE_VT = '1'   # CI has redirected output
+        $function:global:prompt = { 'ORIG> ' }
+    }
+
+    AfterEach {
+        Disable-PacLife -Session
+        $function:global:prompt = $script:SavedPrompt
+        $env:PACLIFE_FORCE_VT = $script:SavedForceVt
+        $env:PACLIFE_CONFIG = $script:NoConfigPath
+    }
+
+    It 'defaults to inline, and treats unknown mode values as inline' {
+        InModuleScope PacLife { Get-PacLifeMode | Should -Be 'inline' }
+
+        $config = Join-Path $TestDrive 'mode-typo.json'
+        '{ "mode": "pined" }' | Set-Content $config
+        $env:PACLIFE_CONFIG = $config
+        InModuleScope PacLife { Get-PacLifeMode | Should -Be 'inline' }
+    }
+
+    It 'reads mode = pinned from the config' {
+        $config = Join-Path $TestDrive 'mode-pinned.json'
+        '{ "mode": "pinned" }' | Set-Content $config
+        $env:PACLIFE_CONFIG = $config
+        InModuleScope PacLife { Get-PacLifeMode | Should -Be 'pinned' }
+    }
+
+    It 'inline: puts the statusline on its own line above the wrapped prompt' {
+        Enable-PacLife -Session
+        $text = prompt
+        $lines = $text -split "`n"
+        $lines.Count | Should -Be 2
+        $lines[0] | Should -Match 'Contoso Prod'
+        $lines[1] | Should -Be 'ORIG> '
+    }
+
+    It 'inline: never sets a scroll region, so scrollback survives' {
+        Enable-PacLife -Session
+        prompt | Should -Not -Match $script:ScrollRegionPattern
+        InModuleScope PacLife { $script:ScrollRegionSet | Should -BeFalse }
+    }
+
+    It 'inline: keeps a multi-line wrapped prompt intact below the statusline' {
+        $function:global:prompt = { "line one`nline two> " }
+        Enable-PacLife -Session
+        $lines = (prompt) -split "`n"
+        $lines.Count | Should -Be 3
+        $lines[1] | Should -Be 'line one'
+        $lines[2] | Should -Be 'line two> '
+    }
+
+    It 'lets the wrapped prompt see the last command status ($?)' {
+        # oh-my-posh/starship read $? on entry; a wrapper that runs anything
+        # before them would always report success
+        $function:global:prompt = { "status=$?> " }
+        Enable-PacLife -Session
+        $failed = & {
+            Get-Item -LiteralPath (Join-Path $TestDrive 'does-not-exist') -ErrorAction SilentlyContinue
+            prompt
+        }
+        $failed | Should -Match 'status=False> $'
+    }
+
+    It 'restores the original prompt on disable' {
+        Enable-PacLife -Session
+        Disable-PacLife -Session
+        prompt | Should -Be 'ORIG> '
+    }
+
+    It 'leaves a prompt that replaced the wrapper alone on disable' {
+        Enable-PacLife -Session
+        $function:global:prompt = { 'NEWER> ' }
+        Disable-PacLife -Session
+        prompt | Should -Be 'NEWER> '
+    }
+}
+
+Describe 'Pane mode' {
+
+    BeforeAll {
+        $script:SavedPrompt = $function:global:prompt
+        $script:SavedForceVt = $env:PACLIFE_FORCE_VT
+        $script:SavedWtSession = $env:WT_SESSION
+        $script:SavedTermProgram = $env:TERM_PROGRAM
+        $script:PaneConfig = Join-Path $TestDrive 'mode-pane.json'
+        '{ "mode": "pane" }' | Set-Content $script:PaneConfig
+    }
+
+    BeforeEach {
+        $env:PACLIFE_STORE = New-StoreDir -Fixture 'connected.json'
+        $env:PACLIFE_CONFIG = $script:PaneConfig
+        $env:PACLIFE_FORCE_VT = '1'
+        $env:WT_SESSION = 'test-session'
+        $env:TERM_PROGRAM = $null
+        $function:global:prompt = { 'ORIG> ' }
+        # never open a real pane from the test run
+        Mock -ModuleName PacLife Start-PacLifePane { $false }
+    }
+
+    AfterEach {
+        Disable-PacLife -Session
+        $function:global:prompt = $script:SavedPrompt
+        $env:PACLIFE_FORCE_VT = $script:SavedForceVt
+        $env:WT_SESSION = $script:SavedWtSession
+        $env:TERM_PROGRAM = $script:SavedTermProgram
+        $env:PACLIFE_CONFIG = $script:NoConfigPath
+    }
+
+    It 'is pane inside Windows Terminal' {
+        InModuleScope PacLife { Get-PacLifeMode | Should -Be 'pane' }
+    }
+
+    It 'falls back to inline outside Windows Terminal' {
+        $env:WT_SESSION = $null
+        InModuleScope PacLife { Get-PacLifeMode | Should -Be 'inline' }
+    }
+
+    It 'falls back to inline in the VS Code terminal, which inherits WT_SESSION' {
+        $env:TERM_PROGRAM = 'vscode'
+        InModuleScope PacLife { Get-PacLifeMode | Should -Be 'inline' }
+    }
+
+    It 'tries the smallest pane first, and the remembered height before anything larger' {
+        InModuleScope PacLife {
+            $fresh = @(Get-PacLifePaneRowCandidates)
+            $fresh[0] | Should -Be 1.5
+            ($fresh | Sort-Object) | Should -Be $fresh
+
+            $again = @(Get-PacLifePaneRowCandidates -Remembered 3)
+            $again[0] | Should -Be 3
+            $again | Should -Not -Contain 2.5
+            $again | Should -Contain 3.5
+        }
+    }
+
+    It 'shows the inline line when Windows Terminal refuses the pane, and asks only once' {
+        Enable-PacLife -Session
+        $lines = (prompt) -split "`n"
+        $null = prompt
+        $lines.Count | Should -Be 2
+        $lines[0] | Should -Match 'Contoso Prod'
+        Should -Invoke -ModuleName PacLife Start-PacLifePane -Times 1 -Exactly
     }
 }
 

@@ -11,6 +11,7 @@
         protectedUrls = @()      # wildcard patterns that force the red treatment
         safeUrls      = @()      # wildcard patterns that mute it
         windowTitle   = $true    # also set the terminal tab title
+        mode          = 'inline' # 'inline' (a line above the prompt) | 'pane' (own Windows Terminal pane on top) | 'pinned' (top row via scroll region, no scrollback)
         theme         = 'auto'   # 'auto' (match oh-my-posh via POSH_THEME) | 'builtin' | path to .omp.json
         style         = 'auto'   # 'auto' (follow theme) | 'powerline' | 'diamond' | 'plain'
         icons         = 'powerline'  # legacy: 'ascii' behaves like style = 'plain'
@@ -45,4 +46,24 @@
 
     $script:ConfigCache = [pscustomobject]@{ Path = $path; MTime = $mtime; Missing = $false; Config = $config }
     return $config
+}
+
+function Get-PacLifeMode {
+    <#
+    .SYNOPSIS
+        'inline' (default), 'pane' or 'pinned'. Inline is the fallback for typos
+        and unknown values, and for 'pane' outside Windows Terminal: the fallback
+        must be the mode that works everywhere and keeps scrollback.
+    .PARAMETER Config
+        Pass the config you already hold (a context carries one) to skip the read.
+    #>
+    [CmdletBinding()]
+    param(
+        $Config = (Get-PacLifeConfig)
+    )
+
+    $mode = [string]$Config.mode
+    if ($mode -eq 'pinned') { return 'pinned' }
+    if ($mode -eq 'pane' -and (Test-PacLifePaneSupport)) { return 'pane' }
+    return 'inline'
 }

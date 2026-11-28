@@ -4,6 +4,11 @@
 $script:StatusLineActive = $false
 $script:OriginalPrompt = $null
 $script:OriginalTitle = $null
+$script:OriginalExtraPromptLines = $null
+$script:ScrollRegionSet = $false   # pinned mode only: we own a scroll region that must be reset
+$script:PaneCwdFile = $null        # pane mode only: set while this shell has a statusline pane
+$script:PaneCwd = $null
+$script:PaneUnavailable = $false   # Windows Terminal refused the split; stay inline until re-enabled
 $script:AuthStoreCache = $null
 $script:ConfigCache = $null
 $script:CliVersionCache = $null
