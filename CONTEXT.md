@@ -20,7 +20,14 @@ PacLife is a persistent Power Platform CLI statusline for the terminal, named af
   The displayed warning states the *cause* in plain words, natural casing —
   `⚠ Production`, `⚠ Default Environment`, or `⚠ Protected` (URL rule) —
   never slogans or vocabulary the user has to learn first.
-- **Statusline** — the pinned top row of the terminal, redrawn by the prompt hook.
+- **Statusline** — the one-line context display the prompt hook draws on every prompt.
+  It has two **modes**:
+  - **Inline** (default) — the statusline is the first line of the prompt itself:
+    ordinary output that scrolls into scrollback like everything else.
+  - **Pinned** — the statusline owns the top row of the terminal, held in place by a
+    scroll region (rows 2..bottom). Always in view, but the terminal discards lines
+    that scroll out of such a region, so **pinned mode has no scrollback**. Opt-in
+    (`"mode": "pinned"`) for exactly that reason: a default must not take scrollback away.
 - **Banner** — the on-demand detailed box rendered by `Show-PacLife -Full` (`alleyez`).
 - **Identity** — who pac runs as: a *user* (UPN) or a *service principal*
   (AppId, client secret/cert auth). Service principals are visually unmistakable

@@ -11,6 +11,7 @@
         protectedUrls = @()      # wildcard patterns that force the red treatment
         safeUrls      = @()      # wildcard patterns that mute it
         windowTitle   = $true    # also set the terminal tab title
+        mode          = 'inline' # 'inline' (a line above the prompt, scrollback intact) | 'pinned' (top row via scroll region)
         theme         = 'auto'   # 'auto' (match oh-my-posh via POSH_THEME) | 'builtin' | path to .omp.json
         style         = 'auto'   # 'auto' (follow theme) | 'powerline' | 'diamond' | 'plain'
         icons         = 'powerline'  # legacy: 'ascii' behaves like style = 'plain'
@@ -45,4 +46,21 @@
 
     $script:ConfigCache = [pscustomobject]@{ Path = $path; MTime = $mtime; Missing = $false; Config = $config }
     return $config
+}
+
+function Get-PacLifeMode {
+    <#
+    .SYNOPSIS
+        'inline' (default) or 'pinned'. Anything that is not exactly 'pinned' is
+        inline: the mode that keeps scrollback must be the fallback for typos
+        and unknown values.
+    .PARAMETER Config
+        Pass the config you already hold (a context carries one) to skip the read.
+    #>
+    [CmdletBinding()]
+    param(
+        $Config = (Get-PacLifeConfig)
+    )
+
+    if ([string]$Config.mode -eq 'pinned') { 'pinned' } else { 'inline' }
 }

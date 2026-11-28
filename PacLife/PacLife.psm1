@@ -4,6 +4,8 @@
 $script:StatusLineActive = $false
 $script:OriginalPrompt = $null
 $script:OriginalTitle = $null
+$script:OriginalExtraPromptLines = $null
+$script:ScrollRegionSet = $false   # pinned mode only: we own a scroll region that must be reset
 $script:AuthStoreCache = $null
 $script:ConfigCache = $null
 $script:CliVersionCache = $null

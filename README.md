@@ -2,7 +2,8 @@
 
 > **All Eyez on your environment.**
 
-A persistent **Power Platform CLI (`pac`) statusline** pinned to the top of your terminal.
+A persistent **Power Platform CLI (`pac`) statusline** above every prompt in your terminal
+(or [pinned to the top row](#inline-or-pinned), if you prefer).
 Always know **who** you're logged in as, **which tenant**, **which environment**, and **which solution**
 you're working on — before you run that `pac solution import` against the wrong org.
 
@@ -32,7 +33,7 @@ Life*. Yes, really. Roll the tape:
 - `pac org who` takes **6+ seconds** (network round-trip). PacLife reads pac's **local auth store**
   and renders in **milliseconds** — no network calls, ever.
 - The statusline **refreshes after every command**: run `pac auth select` or `pac env select`
-  and the top row updates immediately.
+  and the next prompt shows the new context.
 - **Production gets the red treatment**: environments of type `Production`/`Default` — or any URL
   you mark as protected — show a red segment stating why: `⚠ Production`, `⚠ Default Environment`
   or `⚠ Protected`.
@@ -59,7 +60,7 @@ In a legacy console without VT support, PacLife simply stays quiet.
 |---|---|---|
 | `paclife` | `Show-PacLife` | print the compact context line once |
 | `alleyez` | `Show-PacLife -Full` | *All Eyez on Me* — the full detail banner |
-| `keepyaheadup` | `Enable-PacLife` | pin the statusline to the top (+ profile) |
+| `keepyaheadup` | `Enable-PacLife` | turn the statusline on (+ profile) |
 | `lifegoeson` | `Disable-PacLife` | turn it off and restore the terminal |
 | `changes` | `Update-PacLife` | update to the latest release |
 | | `Get-PacContext` | the context as an object, for your own scripts |
@@ -78,6 +79,28 @@ In a legacy console without VT support, PacLife simply stays quiet.
 | pac version | the locally installed CLI version |
 
 The terminal **tab title** is set to the environment name too, so you can tell your tabs apart.
+
+## Inline or pinned
+
+PacLife can draw the statusline in two ways. Set `"mode"` in `~/.paclife.json`:
+
+| | `"inline"` (default) | `"pinned"` |
+|---|---|---|
+| Where | its own line above every prompt | the top row of the terminal, always in view |
+| Scrollback | **works as normal** | **lost**: output that scrolls off the screen is gone |
+| Full-screen apps (vim, less) | unaffected | top row is disturbed until the next prompt |
+
+Why pinned costs scrollback: the only way to keep a row fixed is a terminal *scroll
+region* covering rows 2 to the bottom. Terminals (Windows Terminal, xterm, iTerm2, ...)
+only save lines to scrollback when they scroll off the top of the *screen*. Lines that
+scroll off the top of a region that starts on row 2 are discarded. So after an `ls` longer
+than the window there is nothing to scroll back to. That is how terminals work, not
+something PacLife can patch around, which is why inline is the default.
+
+Pick pinned when you want the context in view at all times and can live without
+scrolling back, for example in a dedicated deployment tab.
+
+A change of mode takes effect on the next prompt.
 
 ## Matches your oh-my-posh theme
 
@@ -101,6 +124,7 @@ Set `"theme": "builtin"` to opt out.
   "protectedUrls": ["*contoso-prod*", "*.crm4.dynamics.com/"],
   "safeUrls": ["*playground*"],
   "windowTitle": true,
+  "mode": "inline",
   "theme": "auto",
   "style": "auto"
 }
@@ -108,6 +132,8 @@ Set `"theme": "builtin"` to opt out.
 
 - `protectedUrls` — wildcard patterns that force the red treatment regardless of environment type
   (for that production org someone created as a *Sandbox*...). `safeUrls` mutes it.
+- `mode` — `"inline"` (a line above every prompt, scrollback intact) or `"pinned"` (top row,
+  no scrollback). See [Inline or pinned](#inline-or-pinned).
 - `theme` — `"auto"` (match oh-my-posh when present), `"builtin"`, or a path to an `.omp.json` file.
 - `style` — `"auto"` (follow the theme), `"powerline"`, `"diamond"`, or `"plain"`.
 - `NO_COLOR` environment variable is honored.
@@ -129,15 +155,13 @@ Just make sure the PacLife block stays **last** in your `$PROFILE` (the installe
 
 ## Inside an AI coding agent (Claude Code, Copilot CLI, Cursor)
 
-The pinned top row works by owning a terminal *scroll region* and repainting itself on
-every PowerShell prompt. A full-screen TUI agent — **Claude Code CLI**, **GitHub Copilot
-CLI**, **Cursor CLI** — takes over the whole screen, resets the scroll region, and stops
-the prompt loop, so the pinned banner disappears for the length of the session. Two
-programs can't own the same surface; this is structural, not a bug (it's the same reason
-vim/less disturb the top row — except here the prompt doesn't come back until you quit
-the agent).
+PacLife draws on every PowerShell prompt. A full-screen TUI agent — **Claude Code CLI**,
+**GitHub Copilot CLI**, **Cursor CLI** — takes over the whole screen and stops the prompt
+loop, so the statusline is out of sight for the length of the session (and in pinned mode
+the agent also resets the scroll region that held the top row). Two programs can't own
+the same surface; this is structural, not a bug.
 
-The fix is to stop fighting for row 1 and **ride the agent's own statusline** instead.
+The fix is to **ride the agent's own statusline** instead.
 All three agents support a custom statusline: they run a command and render its stdout at
 the bottom of their UI. `Get-PacLifeStatusLine` is exactly that command's payload — the
 same compact, theme-aware line, on one row. It reads pac's auth store directly, so it
@@ -213,8 +237,13 @@ irm https://raw.githubusercontent.com/Gakinchi/paclife/main/uninstall.ps1 | iex
 Because it can't know without a network call, and a statusline that makes network calls on every
 prompt is a statusline you'll uninstall by lunch. See *Honesty notes*.
 
+**I can't scroll back up after a long command.**
+You are in pinned mode. Remove `"mode": "pinned"` from `~/.paclife.json` (inline is the
+default) and scrollback returns on the next prompt. See [Inline or pinned](#inline-or-pinned).
+
 **The top row got messed up by a full-screen app (vim, less).**
-It heals on your next prompt — the scroll region and statusline are re-asserted every time.
+Pinned mode only. It heals on your next prompt — the scroll region and statusline are
+re-asserted every time.
 
 **Does it send telemetry?**
 No.

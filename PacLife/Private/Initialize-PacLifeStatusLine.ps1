@@ -26,10 +26,9 @@
 function Initialize-PacLifeStatusLine {
     <#
     .SYNOPSIS
-        Activates the pinned statusline: wraps the existing prompt function
-        (composing with oh-my-posh/starship — the original prompt still runs)
-        and lets Update-PacLifeStatusLine re-assert the scroll region and redraw
-        the top row on every prompt. Returns $true when active.
+        Activates the statusline: wraps the existing prompt function (composing
+        with oh-my-posh/starship — the original prompt still runs) so every
+        prompt carries the statusline. Returns $true when active.
     #>
     [CmdletBinding()]
     param()
@@ -40,20 +39,31 @@ function Initialize-PacLifeStatusLine {
         return $false
     }
 
+    # Snapshots that Disable-PacLife hands back
     $script:OriginalPrompt = $function:global:prompt
-    try { $script:OriginalTitle = $Host.UI.RawUI.WindowTitle } catch { $script:OriginalTitle = $null }
-    $script:StatusLineActive = $true
-
-    # The wrapper is created in module scope, so it can call private functions.
-    $function:global:prompt = {
-        try { Update-PacLifeStatusLine } catch { Write-Verbose "PacLife: statusline update failed: $_" }
-        if ($script:OriginalPrompt) {
-            & $script:OriginalPrompt
-        } else {
+    if (-not $script:OriginalPrompt) {
+        $script:OriginalPrompt = {
             "PS $($ExecutionContext.SessionState.Path.CurrentLocation)$('>' * ($nestedPromptLevel + 1)) "
         }
     }
+    try { $script:OriginalTitle = $Host.UI.RawUI.WindowTitle } catch { $script:OriginalTitle = $null }
+    if (Get-Module -Name PSReadLine) {
+        try { $script:OriginalExtraPromptLines = (Get-PSReadLineOption).ExtraPromptLineCount } catch { Write-Verbose "PacLife: PSReadLine options unavailable: $_" }
+    }
+    $script:StatusLineActive = $true
 
-    try { Update-PacLifeStatusLine } catch { Write-Verbose "PacLife: initial draw failed: $_" }
+    # The wrapper is created in module scope, so it can call private functions.
+    # The wrapped prompt MUST be the first statement: oh-my-posh and starship read
+    # $? on entry to show the last command's status, and any statement run before
+    # them resets it to $true.
+    $function:global:prompt = {
+        $paclifeWrapped = & $script:OriginalPrompt
+        Get-PacLifePromptText -PromptOutput $paclifeWrapped
+    }
+
+    # Pinned mode paints right away; inline mode shows up with the next prompt.
+    if ((Get-PacLifeMode) -eq 'pinned') {
+        try { Update-PacLifePinnedRow -Context (Get-PacContext) } catch { Write-Verbose "PacLife: initial draw failed: $_" }
+    }
     return $true
 }
